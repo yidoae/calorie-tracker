@@ -84,10 +84,23 @@ export interface PlanInput {
   sessions: readonly WorkoutSession[];
   /** Stored plans before this week, any order. */
   pastWeeks: readonly WeekPlan[];
+  /** Optional overrides from the end-of-week planner UI. */
+  intensityOverride?: WeekIntensity;
+  weekdaysOverride?: readonly number[];
+  startDayIndex?: number;
+}
+
+/** Index into the non-empty program days that the rotation starts from before `beforeDate`. */
+export function nextRotationIndex(program: WorkoutProgram, sessions: readonly WorkoutSession[], beforeDate: string): number {
+  const days = program.days.filter((d) => d.exercises.length > 0);
+  if (days.length === 0) return 0;
+  const before = newestFirst(sessions.filter((s) => s.performedOn < beforeDate));
+  const lastDone = before[0] ? days.findIndex((d) => normalizeTr(d.name) === normalizeTr(before[0].dayName)) : -1;
+  return (lastDone + 1) % days.length;
 }
 
 /** The plan for `weekStart` with the feedback on the week before it. */
-export function planWeek({ weekStart, program, sessions, pastWeeks }: PlanInput): WeekPlan {
+export function planWeek({ weekStart, program, sessions, pastWeeks, intensityOverride, weekdaysOverride, startDayIndex }: PlanInput): WeekPlan {
   const before = newestFirst(sessions.filter((s) => s.performedOn < weekStart));
   const earlier = [...pastWeeks].filter((w) => w.weekStart < weekStart).sort((a, b) => b.weekStart.localeCompare(a.weekStart));
   const lastWeekStart = addDays(weekStart, -7);
@@ -114,15 +127,21 @@ export function planWeek({ weekStart, program, sessions, pastWeeks }: PlanInput)
     if (w.weekStart < addDays(run.at(-1)?.weekStart ?? weekStart, -14)) break;
     run.push(w);
   }
-  const intensity = weekIntensity(run, completion, stalledShare);
+  const intensity = intensityOverride ?? weekIntensity(run, completion, stalledShare);
 
-  // The rotation goes on from the day after the last one done.
-  const lastDone = before[0] ? days.findIndex((d) => normalizeTr(d.name) === normalizeTr(before[0].dayName)) : -1;
+  // The rotation goes on from the day after the last one done unless the planner chooses another start.
+  const startIndex =
+    days.length === 0
+      ? 0
+      : startDayIndex !== undefined
+        ? ((startDayIndex % days.length) + days.length) % days.length
+        : nextRotationIndex(program, sessions, weekStart);
+  const weekdays = weekdaysOverride ? [...new Set(weekdaysOverride)].filter((d) => d >= 0 && d <= 6).sort((a, b) => a - b) : trainingWeekdays(program);
   const plannedDays: PlannedDay[] =
     days.length === 0
       ? []
-      : trainingWeekdays(program).map((weekday, i) => {
-          const day = days[(lastDone + 1 + i) % days.length];
+      : weekdays.map((weekday, i) => {
+          const day = days[(startIndex + i) % days.length];
           return { date: addDays(weekStart, weekday), name: day.name, exercises: day.exercises.map((e) => nextTarget(e, history(e.name), intensity)) };
         });
 

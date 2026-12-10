@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { dayToDate, LOCALE } from "@calorie/core/dates";
 import { WEEKDAY_SHORT } from "@calorie/core/labels";
+import { progressOf } from "@calorie/core/nutrition/macros";
 import type { PlannedExercise, TargetChange, WeekFeedback, WeekIntensity, WeekPlan } from "@calorie/core/schemas/workout";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -33,6 +34,10 @@ interface Props {
   week: WeekPlan;
   doneDates: ReadonlySet<string>;
   today: string;
+  /** False in planner previews where tapping a day should not start a workout session. */
+  interactive?: boolean;
+  /** Optional header action (e.g. opening the weekly planner). */
+  onAction?: { label: string; onPress: () => void };
 }
 
 /**
@@ -40,8 +45,9 @@ interface Props {
  * day with its targets and why they moved; a day opens the logger with its targets. Today is lime,
  * a day with a logged workout gets a tick.
  */
-export default function WeekPlanCard({ title, week, doneDates, today }: Props) {
+export default function WeekPlanCard({ title, week, doneDates, today, interactive = true, onAction }: Props) {
   const intensity = INTENSITY[week.intensity];
+  const doneCount = week.days.filter((d) => doneDates.has(d.date)).length;
   return (
     <View style={styles.card}>
       <View style={styles.head}>
@@ -49,25 +55,42 @@ export default function WeekPlanCard({ title, week, doneDates, today }: Props) {
           <Text style={styles.eyebrow}>{title}</Text>
           <Text style={styles.range}>{weekRange(week.weekStart)}</Text>
         </View>
-        <View style={[styles.badge, { backgroundColor: intensity.bg }]}>
-          <Text style={[styles.badgeLabel, { color: intensity.fg }]}>{intensity.badge}</Text>
+        <View style={styles.headRight}>
+          <View style={[styles.badge, { backgroundColor: intensity.bg }]}>
+            <Text style={[styles.badgeLabel, { color: intensity.fg }]}>{intensity.badge}</Text>
+          </View>
+          {onAction && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={onAction.label}
+              onPress={onAction.onPress}
+              style={({ pressed }) => [styles.actionChip, pressed && styles.pressed]}
+            >
+              <Ionicons name="options-outline" size={14} color={colors.accent} />
+              <Text style={styles.actionLabel}>{onAction.label}</Text>
+            </Pressable>
+          )}
         </View>
       </View>
       <Text style={styles.hint}>{intensity.hint}</Text>
+      {interactive && week.days.length > 0 && (
+        <View style={styles.progressWrap}>
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${progressOf(doneCount, week.days.length) * 100}%` }]} />
+          </View>
+          <Text style={styles.progressText}>
+            {doneCount} / {week.days.length} tamamlandı
+          </Text>
+        </View>
+      )}
       {week.feedback && <Feedback feedback={week.feedback} />}
       {week.days.length === 0 ? (
         <Text style={styles.empty}>Bu hafta için planlı antrenman yok. Programına gün ve hareket ekle.</Text>
       ) : (
         week.days.map((day) => {
-          const status = dayStatus(day.date, today, doneDates);
-          return (
-            <Pressable
-              key={day.date}
-              accessibilityRole="button"
-              accessibilityLabel={`${weekday(day.date)} ${shortDate(day.date)}, ${day.name}${STATUS[status] ? `, ${STATUS[status]}` : ""}, antrenmanı aç`}
-              onPress={() => router.push({ pathname: "/workout/session", params: { date: day.date } })}
-              style={({ pressed }) => [styles.day, status === "today" && styles.dayToday, pressed && styles.pressed]}
-            >
+          const status = interactive ? dayStatus(day.date, today, doneDates) : "upcoming";
+          const body = (
+            <>
               <View style={[styles.date, status === "today" && styles.dateToday, status === "done" && styles.dateDone]}>
                 {status === "done" ? (
                   <Ionicons name="checkmark" size={22} color={colors.cta} />
@@ -87,7 +110,25 @@ export default function WeekPlanCard({ title, week, doneDates, today }: Props) {
                   <ExerciseLine key={`${e.name}-${i}`} exercise={e} />
                 ))}
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.fgMuted} />
+              {interactive && <Ionicons name="chevron-forward" size={18} color={colors.fgMuted} />}
+            </>
+          );
+          if (!interactive) {
+            return (
+              <View key={day.date} style={styles.day}>
+                {body}
+              </View>
+            );
+          }
+          return (
+            <Pressable
+              key={day.date}
+              accessibilityRole="button"
+              accessibilityLabel={`${weekday(day.date)} ${shortDate(day.date)}, ${day.name}${STATUS[status] ? `, ${STATUS[status]}` : ""}, antrenmanı aç`}
+              onPress={() => router.push({ pathname: "/workout/session", params: { date: day.date } })}
+              style={({ pressed }) => [styles.day, status === "today" && styles.dayToday, pressed && styles.pressed]}
+            >
+              {body}
             </Pressable>
           );
         })
@@ -141,13 +182,20 @@ function Feedback({ feedback }: { feedback: WeekFeedback }) {
 
 const styles = StyleSheet.create({
   card: { borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.lg, padding: space(4), gap: space(3) },
-  head: { flexDirection: "row", alignItems: "center", gap: space(3) },
+  head: { flexDirection: "row", alignItems: "flex-start", gap: space(3) },
   headText: { flex: 1, gap: space(0.5) },
+  headRight: { alignItems: "flex-end", gap: space(1.5) },
   eyebrow: { ...type.label, color: colors.fgMuted },
   range: { ...type.displayMd, color: colors.fg },
   badge: { borderRadius: radius.pill, paddingHorizontal: space(3), paddingVertical: space(1) },
   badgeLabel: { ...type.label, letterSpacing: 0 },
-  hint: { ...type.small, color: colors.fgMuted, marginTop: -space(2) },
+  actionChip: { flexDirection: "row", alignItems: "center", gap: space(1), minHeight: 44, paddingHorizontal: space(3), borderRadius: radius.pill, backgroundColor: colors.surface2 },
+  actionLabel: { ...type.label, letterSpacing: 0, color: colors.accent },
+  hint: { ...type.small, color: colors.fgMuted, marginTop: -space(1) },
+  progressWrap: { flexDirection: "row", alignItems: "center", gap: space(3) },
+  progressTrack: { flex: 1, height: 6, borderRadius: radius.pill, backgroundColor: colors.surface3, overflow: "hidden" },
+  progressFill: { height: 6, borderRadius: radius.pill, backgroundColor: colors.cta },
+  progressText: { ...type.small, fontWeight: "600", color: colors.fgMuted },
   feedback: { backgroundColor: colors.surface2, borderRadius: radius.md, padding: space(3), gap: space(2) },
   headline: { ...type.bodyStrong, color: colors.fg },
   stats: { flexDirection: "row", flexWrap: "wrap", gap: space(2) },

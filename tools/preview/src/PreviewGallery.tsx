@@ -35,6 +35,7 @@ import TextField from "@/components/ui/TextField";
 import Toast from "@/components/ui/Toast";
 import ExerciseProgressScreen from "@/components/workout/ExerciseProgressScreen";
 import ProgramEditorScreen from "@/components/workout/ProgramEditorScreen";
+import WeeklyPlannerScreen from "@/components/workout/WeeklyPlannerScreen";
 import WeekPlanCard from "@/components/workout/WeekPlanCard";
 import WorkoutSessionScreen from "@/components/workout/WorkoutSessionScreen";
 import type { WeekPlan } from "@calorie/core/schemas/workout";
@@ -199,6 +200,13 @@ const SCREENS: ScreenEntry[] = [
     title: "Programı düzenle",
     note: "Hazır programlar (Push / Pull / Legs, Upper / Lower, Full body, bölgesel, kendi programın) seçilince alanları doldurur. Program tipi serbest yazılır; her günün adı, hareketleri, set, tekrar (8-12 gibi) ve hedef kilosu değişir. Ondalık virgül olur (62,5).",
     Component: ProgramEditorScreen,
+    status: "ready",
+  },
+  {
+    id: "workout-planner",
+    title: "Haftalık planlayıcı",
+    note: "Hafta sonu kapanış ve yeni hafta planlayıcısı: bu haftanın karnesi, 7 günlük durum şeridi, hacim ve rekor özeti, Normal / Hafif / Deload seçimi, gün ve başlangıç rotasyonu seçicisi ile gelecek haftanın canlı önizlemesi.",
+    Component: WeeklyPlannerScreen,
     status: "ready",
   },
   {

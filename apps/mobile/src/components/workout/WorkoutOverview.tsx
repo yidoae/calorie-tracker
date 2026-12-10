@@ -9,6 +9,7 @@ import Screen from "@/components/ui/Screen";
 import StateMessage from "@/components/ui/StateMessage";
 import { useWeeklyPlan } from "@/hooks/useWeeklyPlan";
 import { useWeeklyReminder } from "@/hooks/useWeeklyReminder";
+import { computeWeekRecap, isWeeklyReviewDue } from "@/hooks/weeklyPlannerLogic";
 import { useWorkoutProgram, useWorkoutSessions } from "@/hooks/useWorkout";
 import { formatKg } from "@/hooks/workoutLogic";
 import { colors, radius, space, type } from "@/theme";
@@ -25,6 +26,8 @@ export default function WorkoutOverview() {
   const weekly = useWeeklyPlan();
   useWeeklyReminder(program.isSuccess ? Boolean(program.data) : null);
   const doneDates = new Set(log.sessions.map((s) => s.performedOn));
+  const recap = computeWeekRecap(weekly.thisWeek, doneDates);
+  const reviewDue = isWeeklyReviewDue(weekly.thisWeek, doneDates, weekly.today);
 
   const footer = (
     <Button
@@ -51,7 +54,50 @@ export default function WorkoutOverview() {
         <StateMessage kind="empty" title="Henüz programın yok" body="Push / Pull / Legs, Upper / Lower ya da kendi programını kur; hareketleri ve kiloları sen yaz." />
       ) : (
         <>
-          {weekly.nextWeek && <WeekPlanCard title="GELECEK HAFTA" week={weekly.nextWeek} doneDates={doneDates} today={weekly.today} />}
+          {reviewDue ? (
+            <View style={styles.plannerHero}>
+              <Text style={styles.plannerEyebrow}>HAFTA SONU PLANLAYICISI</Text>
+              <Text style={styles.plannerTitle}>
+                {weekly.nextWeek ? "Gelecek haftan hazır — gözden geçir" : "Haftayı kapat, yeni haftayı planla"}
+              </Text>
+              <Text style={styles.plannerBody}>
+                {recap.totalPlanned > 0 ? `${recap.completedCount}/${recap.totalPlanned} antrenman · ` : ""}
+                {recap.summary}
+              </Text>
+              <Button
+                label={weekly.nextWeek ? "Planı düzenle ve onayla" : "Gelecek haftayı planla"}
+                onPress={() => router.push("/workout/planner")}
+              />
+            </View>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Haftalık planlayıcıyı aç"
+              onPress={() => router.push("/workout/planner")}
+              style={({ pressed }) => [styles.plannerCompact, pressed && styles.pressed]}
+            >
+              <View style={styles.rowText}>
+                <Text style={styles.eyebrow}>HAFTALIK PLANLAYICI</Text>
+                <Text style={styles.rowTitle}>
+                  {weekly.nextWeek ? "Gelecek hafta planlandı" : `Bu hafta ${recap.completedCount}/${recap.totalPlanned} tamamlandı`}
+                </Text>
+                <Text style={styles.rowHint}>Hafta sonunu beklemeden gelecek haftayı kurabilirsin.</Text>
+              </View>
+              <View style={styles.start}>
+                <Text style={styles.startLabel}>Planla</Text>
+                <Ionicons name="chevron-forward" size={18} color={colors.fg} />
+              </View>
+            </Pressable>
+          )}
+          {weekly.nextWeek && (
+            <WeekPlanCard
+              title="GELECEK HAFTA"
+              week={weekly.nextWeek}
+              doneDates={doneDates}
+              today={weekly.today}
+              onAction={{ label: "Planlayıcı", onPress: () => router.push("/workout/planner") }}
+            />
+          )}
           {weekly.thisWeek ? (
             <WeekPlanCard title="BU HAFTA" week={weekly.thisWeek} doneDates={doneDates} today={weekly.today} />
           ) : weekly.loading ? (
@@ -147,6 +193,11 @@ export default function WorkoutOverview() {
 
 const styles = StyleSheet.create({
   loading: { marginVertical: space(10) },
+  plannerHero: { backgroundColor: colors.ink, borderRadius: radius.lg, padding: space(4), gap: space(2.5) },
+  plannerEyebrow: { ...type.label, color: colors.cta },
+  plannerTitle: { ...type.displayMd, color: colors.onInk },
+  plannerBody: { ...type.small, color: colors.onInkMuted },
+  plannerCompact: { flexDirection: "row", alignItems: "center", gap: space(3), backgroundColor: colors.surface2, borderRadius: radius.lg, padding: space(4) },
   card: { borderWidth: 1, borderColor: colors.borderStrong, borderRadius: radius.lg, padding: space(4), gap: space(1) },
   eyebrow: { ...type.label, color: colors.fgMuted },
   cardTitle: { ...type.displayMd, color: colors.fg, marginBottom: space(2) },

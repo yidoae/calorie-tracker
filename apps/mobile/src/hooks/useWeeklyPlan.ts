@@ -1,23 +1,25 @@
 import type { WeekPlan, WorkoutProgram, WorkoutSession } from "@calorie/core/schemas/workout";
 import { planWeek, weeksDue, weeksToReplan } from "@calorie/core/workout/plan";
+import { addDays, mondayOf } from "@calorie/core/workout/review";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { toAppError } from "@/services/errors";
 import { getWeeks, saveWeek } from "@/services/workoutService";
 import { useSession } from "./useSession";
+import { useToast } from "./useToast";
 import { useToday } from "./useToday";
 import { useWorkoutProgram, useWorkoutSessions } from "./useWorkout";
 
 /**
- * The weekly training plan (008): this week's plan, and from Sunday 18:00 next week's, each with
- * the feedback on the week before. A week without a stored plan gets one as soon as the program,
- * the workouts and the stored weeks are loaded; another device's plan is never overwritten.
- * `replan` rebuilds the due weeks after a program change, `afterWorkout` the weeks a new workout
- * makes stale (a Sunday workout once next week is planned).
+ * The weekly training plan (008): this week's plan, and next week's once stored (either built
+ * automatically from Sunday 18:00 or confirmed early in the end-of-week planner). A week without
+ * a stored plan gets one as soon as the program, workouts and stored weeks are loaded; another
+ * device's plan is never overwritten automatically.
  */
 export function useWeeklyPlan() {
   const { session, status } = useSession();
   const queryClient = useQueryClient();
+  const toast = useToast();
   const program = useWorkoutProgram();
   const log = useWorkoutSessions();
   const { localDate } = useToday();
@@ -27,6 +29,8 @@ export function useWeeklyPlan() {
     enabled: status === "ready",
   });
 
+  const thisMonday = mondayOf(localDate);
+  const nextMonday = addDays(thisMonday, 7);
   const due = weeksDue(localDate, new Date().getHours());
   const stored = (start: string | undefined): WeekPlan | null => (start && weeks.data?.find((w) => w.weekStart === start)) || null;
   const missing = due.filter((start) => !stored(start));
@@ -46,6 +50,17 @@ export function useWeeklyPlan() {
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["workoutWeeks"] }),
   });
 
+  const saveCustom = useMutation({
+    mutationFn: async (plan: WeekPlan) => {
+      await saveWeek(plan, true);
+      return plan;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["workoutWeeks"] });
+      toast.show("success", "Gelecek hafta planlandı", "Yeni hedeflerin hazır.");
+    },
+  });
+
   const ready = Boolean(program.data) && !log.loading && !log.loadError && weeks.isSuccess;
   const missingKey = missing.join();
   // The weeks already tried: a week that falls due while the app stays open (Sunday 18:00, Monday
@@ -60,17 +75,22 @@ export function useWeeklyPlan() {
   }, [ready, missingKey, isPending, mutate]);
 
   return {
-    thisWeek: stored(due[0]),
-    /** Only from Sunday 18:00. */
-    nextWeek: stored(due[1]),
+    thisWeek: stored(thisMonday),
+    /** Stored plan for next week (from Sunday 18:00 or confirmed early via the weekly planner). */
+    nextWeek: stored(nextMonday),
+    pastWeeks: weeks.data ?? [],
     today: localDate,
     loading: program.isPending || log.loading || weeks.isPending || build.isPending,
+    savingPlan: saveCustom.isPending,
+    saveError: saveCustom.error ? toAppError(saveCustom.error) : null,
     error: weeks.error ? toAppError(weeks.error) : build.error ? toAppError(build.error) : null,
     /** Rebuilds the due weeks from `from` (the program just saved) or the loaded one; true when stored. */
     replan: (from?: WorkoutProgram) => build.mutateAsync({ starts: due, replace: true, from }).then(() => true, () => false),
+    /** Saves a user-reviewed plan from the end-of-week planner; true when stored. */
+    saveCustomWeek: (plan: WeekPlan) => saveCustom.mutateAsync(plan).then(() => true, () => false),
     /** After a workout is saved: rebuilds the stored weeks that start after it, counting it (the list may not have it yet). */
     afterWorkout: (saved: WorkoutSession) => {
-      const starts = weeksToReplan(saved.performedOn, due.filter((start) => stored(start)));
+      const starts = weeksToReplan(saved.performedOn, [thisMonday, nextMonday].filter((start) => Boolean(stored(start))));
       if (starts.length === 0) return;
       const sessions = [saved, ...log.sessions.filter((s) => s.id !== saved.id)];
       build.mutate({ starts, replace: true, sessions });

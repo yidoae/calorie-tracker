@@ -3,7 +3,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import StateMessage from "@/components/ui/StateMessage";
 import { useSession } from "@/hooks/useSession";
 import AppProviders from "@/providers/AppProviders";
@@ -15,12 +15,22 @@ void SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   const [fontsLoaded] = useFonts(fontAssets);
   if (!fontsLoaded) return null;
-  return (
+  const content = (
     <AppProviders>
       <StatusBar style="light" />
       <RootNavigator />
     </AppProviders>
   );
+
+  // Keep desktop web testing (`npm run web`) inside a mobile-width frame instead of stretching forms wide.
+  if (Platform.OS === "web") {
+    return (
+      <View style={styles.webBackdrop}>
+        <View style={styles.webFrame}>{content}</View>
+      </View>
+    );
+  }
+  return content;
 }
 
 function RootNavigator() {
@@ -62,6 +72,7 @@ function RootNavigator() {
         <Stack.Screen name="plan/wizard" />
         <Stack.Screen name="plan/review" />
         <Stack.Screen name="workout/program" />
+        <Stack.Screen name="workout/planner" />
         <Stack.Screen name="workout/session" />
         <Stack.Screen name="workout/exercise" />
       </Stack.Protected>
@@ -71,4 +82,6 @@ function RootNavigator() {
 
 const styles = StyleSheet.create({
   error: { flex: 1, justifyContent: "center", backgroundColor: colors.bg },
+  webBackdrop: { flex: 1, backgroundColor: colors.ink, alignItems: "center" },
+  webFrame: { flex: 1, width: "100%", maxWidth: 460, borderLeftWidth: 1, borderRightWidth: 1, borderColor: colors.ink2, overflow: "hidden" },
 });

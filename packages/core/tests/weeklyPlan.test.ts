@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { weekPlanSchema, type WeekPlan, type WorkoutProgram, type WorkoutSession } from "../src/schemas/workout.ts";
-import { nextTarget, planWeek, repRange, trainingWeekdays, weekIntensity, weeksDue, weeksToReplan } from "../src/workout/plan.ts";
+import { nextRotationIndex, nextTarget, planWeek, repRange, trainingWeekdays, weekIntensity, weeksDue, weeksToReplan } from "../src/workout/plan.ts";
 import { addDays, estimatedMax, isStalled, mondayOf, reviewWeek } from "../src/workout/review.ts";
 
 const ID = "6f1c2c47-5d7e-4c7b-9b3e-1f2a3b4c5d6e";
@@ -161,6 +161,22 @@ describe("planning a week", () => {
     const plan = planWeek({ weekStart: "2026-10-26", program: PPL, sessions: [], pastWeeks: [] });
     assert.equal(plan.feedback, null);
     assert.equal(plan.days[0].name, "Push");
+  });
+
+  it("supports planner overrides for intensity, weekdays and starting split day", () => {
+    assert.equal(nextRotationIndex(PPL, history, "2026-10-26"), 2);
+    const plan = planWeek({
+      weekStart: "2026-10-26",
+      program: PPL,
+      sessions: history,
+      pastWeeks: [],
+      intensityOverride: "deload",
+      weekdaysOverride: [5, 1],
+      startDayIndex: 0,
+    });
+    assert.equal(plan.intensity, "deload");
+    assert.deepEqual(plan.days.map((d) => [d.date, d.name]), [["2026-10-27", "Push"], ["2026-10-31", "Pull"]]);
+    assert.equal(plan.days[0].exercises[0].change, "deload");
   });
 });
 
