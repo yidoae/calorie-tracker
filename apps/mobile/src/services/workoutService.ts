@@ -60,7 +60,7 @@ export async function deleteSession(id: string): Promise<void> {
 
 /** The latest weekly plans (008), newest first: this week, next week and the ones before for the deload rhythm. */
 export async function getWeeks(limit = 12): Promise<WeekPlan[]> {
-  const { data, error } = await supabase.from("workout_weeks").select("week_start, intensity, plan, feedback").order("week_start", { ascending: false }).limit(limit);
+  const { data, error } = await supabase.from("workout_weeks").select("week_start, intensity, plan, feedback, custom").order("week_start", { ascending: false }).limit(limit);
   if (error) throw toAppError(error);
   return workoutWeekRowSchema.array().parse(data);
 }
@@ -70,7 +70,7 @@ export async function getWeeks(limit = 12): Promise<WeekPlan[]> {
  * (`replace: false`); a replan after a program change does.
  */
 export async function saveWeek(week: WeekPlan, replace: boolean): Promise<void> {
-  const fields = { intensity: week.intensity, plan: week.days, feedback: week.feedback };
+  const fields = { intensity: week.intensity, plan: week.days, feedback: week.feedback, custom: week.custom ?? false };
   const { error } = await supabase.from("workout_weeks").upsert({ week_start: week.weekStart, ...fields }, { onConflict: "user_id,week_start", ignoreDuplicates: true });
   if (error) throw toAppError(error);
   // A replace is a plain update: users may not rewrite week_start, which an upsert would set.

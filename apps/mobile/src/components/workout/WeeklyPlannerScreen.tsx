@@ -163,7 +163,7 @@ function PlannerDesk({ program, sessions, thisWeek, nextWeek, pastWeeks, today, 
   const volumeHint =
     init.feedback.volumeChangePct === null
       ? "İlk hafta"
-      : `${init.feedback.volumeChangePct > 0 ? "+" : ""}${init.feedback.volumeChangePct}% geçen haftaya göre`;
+      : `${init.feedback.volumeChangePct > 0 ? "+" : ""}%${init.feedback.volumeChangePct} geçen haftaya göre`;
 
   const footer = (
     <View style={styles.footer}>

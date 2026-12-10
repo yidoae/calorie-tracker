@@ -486,6 +486,7 @@ export type Database = {
       workout_weeks: {
         Row: {
           created_at: string
+          custom: boolean
           feedback: Json | null
           intensity: string
           plan: Json
@@ -494,6 +495,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          custom?: boolean
           feedback?: Json | null
           intensity: string
           plan: Json
@@ -502,6 +504,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          custom?: boolean
           feedback?: Json | null
           intensity?: string
           plan?: Json

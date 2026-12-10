@@ -5,7 +5,7 @@ import type {
   WorkoutProgram,
   WorkoutSession,
 } from "@calorie/core/schemas/workout";
-import { nextRotationIndex, planWeek, trainingWeekdays } from "@calorie/core/workout/plan";
+import { nextRotationIndex, type PlanInput, planWeek, trainingWeekdays } from "@calorie/core/workout/plan";
 import { addDays, mondayOf, reviewWeek, weekdayOf } from "@calorie/core/workout/review";
 import { dayStatus } from "./workoutLogic";
 
@@ -85,7 +85,8 @@ export function computeWeekRecap(week: WeekPlan | null | undefined, doneDates: R
  * complete, or it is Saturday/Sunday (weekday 5 or 6 in Monday-first order).
  */
 export function isWeeklyReviewDue(week: WeekPlan | null | undefined, doneDates: ReadonlySet<string>, todayStr: string): boolean {
-  if (!week || week.days.length === 0) return true;
+  if (!week) return false;
+  if (week.days.length === 0) return true;
   const recap = computeWeekRecap(week, doneDates);
   if (recap.totalPlanned > 0 && recap.completedCount >= recap.totalPlanned) return true;
   const weekday = weekdayOf(todayStr);
@@ -104,8 +105,8 @@ export function getIntensityAdvice(intensity: WeekIntensity): IntensityAdvice {
     case "light":
       return {
         badge: "Yükü sabit tut",
-        headline: "Geçen hafta eksik kaldığı için kilolar sabit tutuluyor.",
-        description: "Önceki ağırlıkları koruyarak devamlılığı tekrar oturtmak hedefleniyor.",
+        headline: "Kilolar bu hafta sabit kalıyor.",
+        description: "Önceki ağırlıkları koruyarak devamlılığı tekrar oturtursun.",
       };
     case "deload":
       return {
@@ -143,10 +144,7 @@ export function plannerInitialState(
   const enginePlan = planWeek({ weekStart: nextStart, program, sessions, pastWeeks: priorWeeks });
   const feedback = enginePlan.feedback ?? reviewWeek(currentStart, sessions, thisWeek ?? null);
   const recommendedStartIndex = nextRotationIndex(program, sessions, nextStart);
-  const activeDays = program.days.filter((d) => d.exercises.length > 0);
-  const existingFirst = nextWeek?.days[0]?.name;
-  const existingStartIndex = existingFirst ? activeDays.findIndex((d) => d.name === existingFirst) : -1;
-  const existingWeekdays = nextWeek && nextWeek.days.length > 0 ? nextWeek.days.map((d) => weekdayOf(d.date)) : null;
+  const existing = nextWeek && nextWeek.days.length > 0 ? weekChoices(nextWeek, program) : null;
 
   return {
     nextStart,
@@ -154,9 +152,16 @@ export function plannerInitialState(
     recommendedIntensity: enginePlan.intensity,
     intensity: nextWeek?.intensity ?? enginePlan.intensity,
     recommendedStartIndex,
-    startDayIndex: existingStartIndex >= 0 ? existingStartIndex : recommendedStartIndex,
-    weekdays: existingWeekdays ?? trainingWeekdays(program),
+    startDayIndex: existing?.startDayIndex ?? recommendedStartIndex,
+    weekdays: existing ? [...existing.weekdaysOverride] : trainingWeekdays(program),
   };
+}
+
+/** A stored week's choices (intensity, weekdays, first program day) as `planWeek` overrides. */
+export function weekChoices(week: WeekPlan, program: WorkoutProgram): Required<Pick<PlanInput, "intensityOverride" | "weekdaysOverride">> & Pick<PlanInput, "startDayIndex"> {
+  const first = week.days[0]?.name;
+  const index = first ? program.days.filter((d) => d.exercises.length > 0).findIndex((d) => d.name === first) : -1;
+  return { intensityOverride: week.intensity, weekdaysOverride: week.days.map((d) => weekdayOf(d.date)), startDayIndex: index >= 0 ? index : undefined };
 }
 
 /** Builds a live WeekPlan preview or final payload using the core engine with planner choices. */

@@ -124,6 +124,8 @@ export const weekPlanSchema = z.object({
   intensity: z.enum(WEEK_INTENSITIES),
   days: z.array(plannedDaySchema).max(7),
   feedback: weekFeedbackSchema.nullable(),
+  /** Set in the weekly planner: rebuilds keep its days, intensity and first day. */
+  custom: z.boolean().optional(),
 });
 export type WeekPlan = z.output<typeof weekPlanSchema>;
 
@@ -134,5 +136,6 @@ export const workoutWeekRowSchema = z
     intensity: z.enum(WEEK_INTENSITIES),
     plan: z.array(plannedDaySchema),
     feedback: weekFeedbackSchema.nullable(),
+    custom: z.boolean(),
   })
-  .transform((r): WeekPlan => ({ weekStart: r.week_start, intensity: r.intensity, days: r.plan, feedback: r.feedback }));
+  .transform((r): WeekPlan => ({ weekStart: r.week_start, intensity: r.intensity, days: r.plan, feedback: r.feedback, custom: r.custom }));

@@ -3,7 +3,7 @@
 -- transaction; nothing persists.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(11);
+select plan(13);
 
 insert into auth.users (id, email) values
   ('a8000000-0000-4000-8000-0000000000a8', 'weeks-a@test.invalid'),
@@ -12,6 +12,7 @@ insert into auth.users (id, email) values
 select has_table('public', 'workout_weeks', 'workout_weeks exists');
 select ok((select relrowsecurity from pg_class where oid = 'public.workout_weeks'::regclass), 'RLS is on');
 select has_column('public', 'workout_programs', 'weekdays', 'programs have training weekdays');
+select col_default_is('public', 'workout_weeks', 'custom', 'false', 'a week is not custom by default');
 
 set local role authenticated;
 select set_config('request.jwt.claims', json_build_object('sub', 'a8000000-0000-4000-8000-0000000000a8', 'role', 'authenticated')::text, true);
@@ -34,6 +35,9 @@ select lives_ok(
   $$insert into public.workout_weeks (week_start, intensity, plan) values ('2026-10-26', 'deload', '[{"date": "2026-10-26"}]')
     on conflict (user_id, week_start) do update set intensity = excluded.intensity, plan = excluded.plan$$,
   'and rewrites it');
+select lives_ok(
+  $$update public.workout_weeks set custom = true where week_start = '2026-10-26'$$,
+  'the owner marks a week custom');
 
 select set_config('request.jwt.claims', json_build_object('sub', 'b8000000-0000-4000-8000-0000000000b8', 'role', 'authenticated')::text, true);
 select is((select count(*)::int from public.workout_weeks), 0, 'another user sees no week');

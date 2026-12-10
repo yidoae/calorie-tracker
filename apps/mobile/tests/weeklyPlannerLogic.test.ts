@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WeekPlan, WorkoutProgram, WorkoutSession } from "@calorie/core/schemas/workout";
+import { planWeek } from "@calorie/core/workout/plan";
 import {
   buildPlannerPlan,
   computeWeekRecap,
@@ -8,6 +9,7 @@ import {
   isWeeklyReviewDue,
   nextWeekStart,
   plannerInitialState,
+  weekChoices,
   weekDayStrip,
 } from "../src/hooks/weeklyPlannerLogic.ts";
 
@@ -83,6 +85,10 @@ describe("weeklyPlannerLogic - isWeeklyReviewDue", () => {
     assert.equal(isWeeklyReviewDue(sampleWeek, doneDates, "2026-10-14"), false);
   });
 
+  it("is not due while this week's plan is still loading", () => {
+    assert.equal(isWeeklyReviewDue(null, new Set(), "2026-10-14"), false);
+  });
+
   it("is due on Saturday and Sunday regardless of completion", () => {
     assert.equal(isWeeklyReviewDue(sampleWeek, new Set(["2026-10-12"]), "2026-10-17"), true);
     assert.equal(isWeeklyReviewDue(sampleWeek, new Set(), "2026-10-18"), true);
@@ -124,5 +130,20 @@ describe("weeklyPlannerLogic - strip and custom plan builder", () => {
     assert.equal(getIntensityAdvice("normal").badge, "İlerlemeye devam");
     assert.equal(getIntensityAdvice("light").badge, "Yükü sabit tut");
     assert.equal(getIntensityAdvice("deload").badge, "Toparlanma haftası");
+  });
+
+  it("a planner week rebuilt after a new workout keeps its days, intensity and first day", () => {
+    const custom = { ...buildPlannerPlan({ nextStart: "2026-10-19", program: PPL, sessions, pastWeeks: [sampleWeek], intensity: "light", weekdays: [1, 5], startDayIndex: 2 }), custom: true };
+    const choices = weekChoices(custom, PPL);
+    assert.deepEqual(choices, { intensityOverride: "light", weekdaysOverride: [1, 5], startDayIndex: 2 });
+    const later: WorkoutSession = { ...sessions[0], id: "7f1c2c47-5d7e-4c7b-9b3e-1f2a3b4c5d6e", performedOn: "2026-10-17", dayName: "Pull", createdAt: "2026-10-17T18:00:00Z" };
+    const rebuilt = planWeek({ weekStart: "2026-10-19", program: PPL, sessions: [later, ...sessions], pastWeeks: [sampleWeek], ...choices });
+    assert.equal(rebuilt.intensity, "light");
+    assert.deepEqual(rebuilt.days.map((d) => [d.date, d.name]), [["2026-10-20", "Legs"], ["2026-10-24", "Push"]]);
+  });
+
+  it("a week whose first day left the program falls back to the rotation", () => {
+    const week: WeekPlan = { ...sampleWeek, days: [{ ...sampleWeek.days[0], name: "Arms" }] };
+    assert.equal(weekChoices(week, PPL).startDayIndex, undefined);
   });
 });

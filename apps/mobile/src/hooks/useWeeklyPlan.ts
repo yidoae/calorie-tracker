@@ -9,6 +9,7 @@ import { useSession } from "./useSession";
 import { useToast } from "./useToast";
 import { useToday } from "./useToday";
 import { useWorkoutProgram, useWorkoutSessions } from "./useWorkout";
+import { weekChoices } from "./weeklyPlannerLogic";
 
 /**
  * The weekly training plan (008): this week's plan, and next week's once stored (either built
@@ -42,7 +43,10 @@ export function useWeeklyPlan() {
       // Earlier weeks only: a replanned week must not count its own old plan.
       const past = (weeks.data ?? []).filter((w) => !starts.includes(w.weekStart));
       for (const weekStart of starts) {
-        const plan = planWeek({ weekStart, program: current, sessions, pastWeeks: past });
+        // A week set in the planner keeps its days, intensity and first day; only targets move.
+        const prev = stored(weekStart);
+        const choices = prev?.custom ? weekChoices(prev, current) : {};
+        const plan = { ...planWeek({ weekStart, program: current, sessions, pastWeeks: past, ...choices }), ...(prev?.custom && { custom: true }) };
         await saveWeek(plan, replace);
         past.push(plan);
       }
@@ -52,7 +56,7 @@ export function useWeeklyPlan() {
 
   const saveCustom = useMutation({
     mutationFn: async (plan: WeekPlan) => {
-      await saveWeek(plan, true);
+      await saveWeek({ ...plan, custom: true }, true);
       return plan;
     },
     onSuccess: () => {
